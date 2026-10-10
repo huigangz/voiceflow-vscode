@@ -85,6 +85,9 @@ export function isRealEditorDocScheme(scheme: string | undefined): boolean {
  */
 export function changeMatchesTypedText(changeText: string, typedText: string): boolean {
   if (changeText.length === 0) return false;
+  // type 使用文档的换行格式;LF/CRLF 差异不应漏掉短首行的多行输入。
+  changeText = changeText.replace(/\r\n/g, '\n');
+  typedText = typedText.replace(/\r\n/g, '\n');
   if (changeText === typedText) return true;
   const probe = (typedText.split('\n', 1)[0] ?? '').slice(0, 32);
   return probe.length >= 4 && changeText.includes(probe);

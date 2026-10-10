@@ -42,7 +42,7 @@ export class StatusBar implements vscode.Disposable {
     switch (state) {
       case 'idle':
         this.item.text = `$(mic) VoiceFlow${this.translationBadge()}`;
-        this.item.tooltip = 'Ctrl+Alt+L to start dictation';
+        this.item.tooltip = 'Click to dictate to clipboard; Ctrl+Alt+L to insert into the focused target';
         this.item.command = 'voiceflow.toggleDictation';
         this.item.backgroundColor = undefined;
         break;

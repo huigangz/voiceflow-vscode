@@ -38,7 +38,9 @@ Wispr Flow 式语音听写 VS Code extension(仅 Windows x64):按 `Ctrl+Alt+L` �
 
 **插入**(`src/insert/`)
 - 目标在**录音开始时锁定**:editor / terminal / focused-input / none。光标漂移、编辑器关闭、终端退出 → 剪贴板兜底。
+- 麦克风用 `Ctrl+Alt+L` 提供焦点 hint;状态栏/命令面板无 hint 时只进剪贴板,不猜后台编辑器。系统音频命令显式选择当前编辑器。
 - focused-input(聚焦的非编辑器输入框,如 Copilot Chat):`voiceflow.insert.typeIntoFocusedInput` 控制,**默认关**(关 = 只进剪贴板)。开启时用 `type` 命令注入;若检测到文字实际落进了编辑器,自动撤销并留在剪贴板。
+- 漂移检测按文档累计逐字变更;注入前隔离编辑器 undo 边界,多行按需撤销多个组,恢复输入前文本后停止,保留原文和选区。
 - 输出模式 `voiceflow.output.mode`:batch(默认,录完一次插入)/ segmented(每个停顿切一段增量插入;单段强制上限 20s)。segmented 下终端不逐段发送,结束时确认 Send / Copy。
 - 录音 >30s 插入前轻量确认(可配置)。
 

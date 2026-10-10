@@ -24,6 +24,8 @@ beforeEach(() => {
   clipboardWrites.length = 0;
   statusMessages = [];
   typeBehavior = 'resolve-undefined';
+  window.activeTextEditor = undefined;
+  window.activeTerminal = undefined;
   commands.executeCommand = async (command: string, ...args: unknown[]) => {
     typeCalls.push({ command, args: args[0] });
     if (typeBehavior === 'reject') throw new Error('no focused editor widget');
@@ -39,10 +41,38 @@ beforeEach(() => {
 
 const OPEN: FocusedInputOpts = { enabled: true, editorInteracted: false, confirmShown: false };
 
+function editorWithText(scheme = 'untitled') {
+  let content = '用户原有文字';
+  const document = { uri: { scheme }, getText: () => content };
+  window.activeTextEditor = { document, selection: { active: {} }, edit: async () => true };
+  return {
+    document,
+    append(text: string) {
+      content += text;
+      workspace.__emitDocChange({ document, contentChanges: [{ text }] });
+    },
+    restore() { content = '用户原有文字'; },
+  };
+}
+
 describe('captureTarget:input hint(plan v2-①,when-clause 判定)', () => {
   it("focusHint 'input' → focused-input;既有 hint 语义零改动", () => {
     expect(captureTarget('input')).toEqual({ kind: 'focused-input' });
     expect(captureTarget('none')).toEqual({ kind: 'none' });
+  });
+
+  it('无焦点参数时不选择后台编辑器或终端', async () => {
+    window.activeTextEditor = {
+      document: { uri: { toString: () => 'untitled:background' }, version: 1 },
+      selection: {},
+    };
+    window.activeTerminal = {};
+    expect(captureTarget(undefined)).toEqual({ kind: 'none' });
+    expect(await dispatchInsert(captureTarget(undefined), '仅进剪贴板')).toBe('clipboard-no-target');
+    expect(clipboardWrites).toEqual(['仅进剪贴板']);
+    expect(typeCalls).toEqual([]);
+    expect(captureTarget('editor').kind).toBe('editor');
+    expect(captureTarget('terminal').kind).toBe('terminal');
   });
 });
 
@@ -96,20 +126,97 @@ describe('dispatchInsert focused-input 分支', () => {
 });
 
 describe('v6-A:type 后验证 + 自动撤销', () => {
+  it('短首行的多行输入在 CRLF 文档中仍撤销', async () => {
+    const editor = editorWithText();
+    commands.executeCommand = async (command: string, ...args: unknown[]) => {
+      typeCalls.push({ command, args: args[0] });
+      if (command === 'type') {
+        for (const text of ['a', '\r\n', 'b']) editor.append(text);
+      }
+      if (command === 'undo') editor.restore();
+    };
+    expect(await dispatchInsert({ kind: 'focused-input' }, 'a\nb', OPEN)).toBe('clipboard-focus-drifted');
+    expect(editor.document.getText()).toBe('用户原有文字');
+    expect(clipboardWrites).toEqual(['a\nb']);
+  });
+
+  it.each(['焦点漂移自动撤销测试', '对', '第一行内容\n第二行内容'])(
+    'type 逐字派发同一编辑器的变更仍撤销：%s', async (text) => {
+      const editor = editorWithText();
+      commands.executeCommand = async (command: string, ...args: unknown[]) => {
+        typeCalls.push({ command, args: args[0] });
+        if (command === 'type') {
+          for (const char of text) {
+            editor.append(char);
+          }
+        }
+        if (command === 'undo') editor.restore();
+      };
+      expect(await dispatchInsert({ kind: 'focused-input' }, text, OPEN)).toBe('clipboard-focus-drifted');
+      expect(typeCalls.map((call) => call.command)).toEqual(['type', 'undo']);
+      expect(clipboardWrites).toEqual([text]);
+      expect(workspace.__docChangeListenerCount()).toBe(0);
+    },
+  );
+
+  it('不同文档的片段不拼成一次误插入', async () => {
+    commands.executeCommand = async (command: string, ...args: unknown[]) => {
+      typeCalls.push({ command, args: args[0] });
+      if (command === 'type') {
+        for (const text of ['焦点', '漂移']) {
+          workspace.__emitDocChange({
+            document: { uri: { scheme: 'file' } }, contentChanges: [{ text }],
+          });
+        }
+      }
+    };
+    expect(await dispatchInsert({ kind: 'focused-input' }, '焦点漂移', OPEN)).toBe('focused-input-attempted');
+    expect(typeCalls.map((call) => call.command)).toEqual(['type']);
+  });
+
   /** type 时模拟"落进编辑器":executeCommand('type') 期间发真实 scheme 文档变更事件。 */
   function typeLandsIn(scheme: string, changeText: (typed: string) => string): void {
+    const editor = editorWithText(scheme);
     commands.executeCommand = async (command: string, ...args: unknown[]) => {
       typeCalls.push({ command, args: args[0] });
       if (command === 'type') {
         const typed = (args[0] as { text: string }).text;
-        workspace.__emitDocChange({
-          document: { uri: { scheme } },
-          contentChanges: [{ text: changeText(typed) }],
-        });
+        editor.append(changeText(typed));
       }
+      if (command === 'undo') editor.restore();
       return undefined;
     };
   }
+
+  it('多次 undo 到输入前内容即停,保留用户原文', async () => {
+    const editor = editorWithText();
+    let undos = 0;
+    commands.executeCommand = async (command: string, ...args: unknown[]) => {
+      typeCalls.push({ command, args: args[0] });
+      if (command === 'type') {
+        for (const char of '第一行\n第二行') editor.append(char);
+      }
+      if (command === 'undo') {
+        editor.restore();
+        if (++undos === 1) editor.append('第一行');
+      }
+    };
+    expect(await dispatchInsert({ kind: 'focused-input' }, '第一行\n第二行', OPEN)).toBe('clipboard-focus-drifted');
+    expect(undos).toBe(2);
+    expect(editor.document.getText()).toBe('用户原有文字');
+  });
+
+  it('undo 没有改动时停止,不能谎报已撤销或继续撤销历史', async () => {
+    const editor = editorWithText();
+    commands.executeCommand = async (command: string, ...args: unknown[]) => {
+      typeCalls.push({ command, args: args[0] });
+      if (command === 'type') editor.append('误插入文字');
+    };
+    expect(await dispatchInsert({ kind: 'focused-input' }, '误插入文字', OPEN)).toBe('clipboard-no-target');
+    expect(typeCalls.map((call) => call.command)).toEqual(['type', 'undo']);
+    expect(statusMessages[0]).not.toContain('reverted');
+    expect(clipboardWrites).toEqual(['误插入文字']);
+  });
 
   it('type 落入真实编辑器(精确匹配)→ undo + clipboard-focus-drifted + 剪贴板有副本', async () => {
     typeLandsIn('file', (t) => t);
