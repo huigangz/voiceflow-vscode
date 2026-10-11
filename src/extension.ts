@@ -74,6 +74,7 @@ import {
   formatSessionUsage,
   formatTranslationUsageReport,
 } from './translation/usage';
+import { readUsageCheckpoint, writeUsageCheckpoint } from './translation/usageRecovery';
 
 let output: vscode.OutputChannel;
 let session: Session;
@@ -164,7 +165,11 @@ function focusedInputOpts(): FocusedInputOpts {
 }
 
 function log(line: string): void {
-  output.appendLine(`${new Date().toISOString().slice(11, 23)} ${line}`);
+  try {
+    output.appendLine(`${new Date().toISOString().slice(11, 23)} ${line}`);
+  } catch (error) {
+    if (!deactivating) throw error;
+  }
 }
 
 function createSessionUsageAccounting(): SessionUsageAccounting {
@@ -192,7 +197,10 @@ export function activate(context: vscode.ExtensionContext): void {
   output = vscode.window.createOutputChannel('VoiceFlow');
   session = new Session();
   sessionPreflight = new SessionPreflight(session);
-  translationUsageStore = new TranslationUsageStore(context.globalState);
+  translationUsageStore = new TranslationUsageStore(
+    context.globalState,
+    readUsageCheckpoint(context.globalStorageUri.fsPath, log),
+  );
 
   statusBar = new StatusBar();
   statusBar.setConfiguredTranslationTarget(
@@ -216,7 +224,6 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    output,
     statusBar,
     vscode.workspace.onDidChangeConfiguration((event) =>
       refreshTranslationTargetOnConfigurationChange(
@@ -1323,6 +1330,14 @@ export function deactivate(): Promise<void> {
       () => whisperShutdown,
       ...accountings.map((accounting) => () => accounting.settled()),
     ],
-    flush: () => translationUsageStore?.flushed() ?? Promise.resolve(),
-  });
+    flush: async () => {
+      await translationUsageStore?.flushed();
+      if (!translationUsageStore) return;
+      try {
+        writeUsageCheckpoint(extContext.globalStorageUri.fsPath, translationUsageStore.snapshot());
+      } catch {
+        log('[metrics] usage checkpoint write failed.');
+      }
+    },
+  }).finally(() => output?.dispose());
 }

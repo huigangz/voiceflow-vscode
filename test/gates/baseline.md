@@ -2,6 +2,8 @@
 
 Baseline starts at main `382764d`, with the insertion fixes committed separately before PR1. This records the tested behavior; it does not mark every manual gate complete.
 
+Follow-up: the separately approved LC-02 late-usage repair has passed its real baseline Reload gate. See [late-usage-repair.md](late-usage-repair.md) for the repair, exact evidence and remaining extraction comparison. The initial results below remain historical evidence.
+
 ## Changes fixed before extraction
 
 - Chinese per-character document changes are accumulated per document to detect focused-input drift.

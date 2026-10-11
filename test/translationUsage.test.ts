@@ -180,6 +180,50 @@ describe('translation usage accumulation', () => {
     await expect(store.flushed()).resolves.toBeUndefined();
     expect(store.snapshot().translationCalls.calls).toBe(1);
   });
+
+  it('recovers each counter by maximum and mirrors the merged snapshot without double counting', async () => {
+    let stored: unknown = {
+      translationCalls: { calls: 3, inputTokens: 8, outputTokens: 20, estimatedCalls: 1 },
+      authorizationCalls: { calls: 2, inputTokens: 9, outputTokens: 1, estimatedCalls: 2 },
+    };
+    const recovered = {
+      translationCalls: { calls: 2, inputTokens: 40, outputTokens: 5, estimatedCalls: 2 },
+      authorizationCalls: { calls: 4, inputTokens: 3, outputTokens: 7, estimatedCalls: 1 },
+    };
+    const state = {
+      get: <T>() => stored as T,
+      update: vi.fn(async (_key: string, value: unknown) => { stored = value; }),
+    };
+    const store = new TranslationUsageStore(state, recovered);
+    const expected = {
+      translationCalls: { calls: 3, inputTokens: 40, outputTokens: 20, estimatedCalls: 2 },
+      authorizationCalls: { calls: 4, inputTokens: 9, outputTokens: 7, estimatedCalls: 2 },
+    };
+    expect(store.snapshot()).toEqual(expected);
+    await store.flushed();
+    expect(stored).toEqual(expected);
+    const reloaded = new TranslationUsageStore(state, recovered);
+    await reloaded.flushed();
+    expect(reloaded.snapshot()).toEqual(expected);
+    expect(state.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('normalizes recovery before merging and leaves ordinary construction write-free', async () => {
+    const state = { get: () => undefined, update: vi.fn(async () => {}) };
+    const ordinary = new TranslationUsageStore(state);
+    await ordinary.flushed();
+    expect(state.update).not.toHaveBeenCalled();
+    const recovered = new TranslationUsageStore(state, {
+      translationCalls: { calls: 2.9, inputTokens: -1, outputTokens: 7.8, estimatedCalls: 99 },
+      authorizationCalls: { calls: Infinity, inputTokens: '9', outputTokens: NaN },
+    });
+    expect(recovered.snapshot()).toEqual({
+      translationCalls: { calls: 2, inputTokens: 0, outputTokens: 7, estimatedCalls: 2 },
+      authorizationCalls: { calls: 0, inputTokens: 0, outputTokens: 0, estimatedCalls: 0 },
+    });
+    await recovered.flushed();
+    expect(state.update).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('translation usage formatting', () => {
