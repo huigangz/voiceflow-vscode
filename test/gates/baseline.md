@@ -2,7 +2,7 @@
 
 Baseline starts at main `382764d`, with the insertion fixes committed separately before PR1. This records the tested behavior; it does not mark every manual gate complete.
 
-Follow-up: the separately approved LC-02 late-usage repair has passed its real baseline Reload gate. See [late-usage-repair.md](late-usage-repair.md) for the repair, exact evidence and remaining extraction comparison. The initial results below remain historical evidence.
+Follow-up: separate LC-02 repair `8c85fb8` and its extraction sync `2cce2dd` passed the same real Reload gate: both 3 PASS, 0 skipped, 0 FAIL, including setup and close. Default host-core regression is also identical at 8 PASS on each side. See [late-usage-repair.md](late-usage-repair.md) for exact evidence and boundaries. The initial results below remain historical evidence.
 
 ## Changes fixed before extraction
 
@@ -29,10 +29,11 @@ Raw reports and logs remain local under ignored `test-results/gates/`. The Octob
 
 ## Remaining checks before PR1 merge
 
-- LC-02 with a real authorized LLM request during Reload, including delayed usage settlement.
-- Physical shortcut routing and default addon/inprocess recorder-startup variants; host-core invokes commands and uses helper/server.
+LC-02 late usage persistence is complete on both repaired sides; see [late-usage-repair.md](late-usage-repair.md). The following comparisons remain pending:
+
+- Microphone/Chat physical shortcut routing and addon/inprocess recorder-startup cancellation; the same-environment addon/inprocess comparison could not reach the brief startup stage. Host-core invokes commands programmatically; English system-audio stop/Esc keys have already passed the separate user-assisted comparison.
 - Actual UI cancellation during batch transcription and inprocess inference (LC-06/LC-10), and segmented in-flight speech (LC-09). Component checks do not replace these.
-- System-audio full-host SYS-01/SYS-06 and microphone privacy indication. October 4 results exist, but must be compared with extraction results in the same environment.
+- Chinese system-audio variation, SYS-06 uncommitted-segment/in-flight cleanup and microphone privacy indication. The English full-host stop/retained-text comparison passed on both sides; October 4 observations remain historical.
 - Whole speech-to-insertion and Chat focus characterization after extraction. Desktop checks bypass speech recognition; previous human observations remain historical evidence.
 
 Short-first-line text modified by auto-indent remains a best-effort focused-input limitation. The CRLF correction does not weaken the minimum four-character substring probe.

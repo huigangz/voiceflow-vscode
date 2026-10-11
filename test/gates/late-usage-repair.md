@@ -26,4 +26,23 @@ At Reload, the first translation had inserted Chinese and the second owned stric
 
 Local evidence in the extraction worktree's ignored `test-results/gates/`: `host-llm-baseline-repaired.json`, its VoiceFlow log and profile `1791684288202`. Compiled harness SHA-256: `18f3cc0777db17eb70bd9e47c1c3615708a9bcd11b4eeb6742b5dd46a4234d1f`. Only the PASS detail wording was clarified to name the recovered store; the live process, pending-request, late-metric and increased-usage assertions are unchanged.
 
-Repaired extraction comparison and lifecycle regressions are pending. PR1 still needs its other same-environment manual comparisons; this baseline PASS alone does not make PR1 merge-ready. PR2/PR3 remain unstarted.
+## Extraction integration and lifecycle regression
+
+The separate baseline repair `8c85fb8` was cherry-picked as `2cce2dd`. The only conflict was extension composition: Coordinator ownership and shutdown contributions were retained while adding the same checkpoint construction and shutdown tail. All shared recovery source/tests match the baseline; Coordinator source is unchanged. Independent integration specification and quality reviews found no issues.
+
+Fresh extraction strict CI: 50 files, 619 PASS, 0 skipped; typecheck/build/docs/whitespace checks passed. The identical default helper/server host-core harness then ran sequentially against repaired baseline and extraction: each phase 3, exit 0, 8 PASS, 0 FAIL, 0 skipped, with matching check names/statuses. Startup command cancellation, fresh recording cancellation, recording Reload and warm-server window close were exercised; physical keys, speech and microphone indication are outside this core suite. Local evidence: `host-core-{baseline,extraction}-repaired.json` and `host-core-repaired-comparison.json`.
+
+## Repaired live comparison
+
+The user accepted Start in the isolated extraction window. With the identical compiled harness and committed public audio, repaired extraction also reached phase 3, exit 0: 3 PASS, 0 FAIL, 0 skipped, including setup and close. Check names/statuses and compiled SHA-256 match the repaired baseline.
+
+| Side | Calls before/after | Estimated input before/after | Estimated output before/after |
+|---|---|---|---|
+| Repaired baseline `8c85fb8` | 2 / 2 | 515 / 1023 | 30 / 30 |
+| Repaired extraction `2cce2dd` | 2 / 2 | 515 / 1023 | 32 / 32 |
+
+Each side independently showed a real first Chinese insertion, an owned second strict CLI invocation alive at Reload, all observed old creation identities exited, no second translation outcome, and a post-idle late metric matching the recovered store. Each numeric checkpoint and new activation's globalState row agrees. First-response output variation reflects live model output; no equality of model text or provider billing is claimed. Neither repaired Extension Host log contains the prior `Channel has been closed` error.
+
+Local evidence: `host-llm-{baseline,extraction}-repaired.json`, their VoiceFlow/Extension Host logs, `host-llm-repaired-comparison.json` and profiles `1791684288202` / `1791684711279`. Original failing reports and independent diagnostic probes are preserved.
+
+LC-02 is now PASS for this real request-in-flight Reload scenario on both repaired sides. PR1 still needs its other same-environment manual comparisons; this repair does not make PR1 merge-ready. PR2/PR3 remain unstarted. No main merge, push or deletion was performed.
