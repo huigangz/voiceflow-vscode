@@ -96,8 +96,22 @@ export class TranslationUsageStore {
   private totals: TranslationUsageTotals;
   private writes: Promise<void> = Promise.resolve();
 
-  constructor(private readonly state: UsageMemento) {
+  constructor(private readonly state: UsageMemento, recovered?: unknown) {
     this.totals = normalizeTranslationUsage(state.get(TRANSLATION_USAGE_STATE_KEY));
+    if (recovered !== undefined) {
+      const checkpoint = normalizeTranslationUsage(recovered);
+      for (const name of ['translationCalls', 'authorizationCalls'] as const) {
+        const stored = this.totals[name];
+        const saved = checkpoint[name];
+        this.totals[name] = {
+          calls: Math.max(stored.calls, saved.calls),
+          inputTokens: Math.max(stored.inputTokens, saved.inputTokens),
+          outputTokens: Math.max(stored.outputTokens, saved.outputTokens),
+          estimatedCalls: Math.max(stored.estimatedCalls, saved.estimatedCalls),
+        };
+      }
+      this.persist();
+    }
   }
 
   snapshot(): TranslationUsageTotals {
