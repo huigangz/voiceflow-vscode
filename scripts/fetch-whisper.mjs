@@ -67,11 +67,15 @@ function extract() {
   const outDir = join(workDir, 'extracted');
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  // 用 PowerShell Expand-Archive(Windows 自带,零依赖)
+  // 用 PowerShell Expand-Archive(Windows 自带,零依赖)。
+  // 不继承 PSModulePath:从 pwsh 7 启动时(如 GitHub runner)它会让 5.1 加载不兼容的 PS7 Archive 模块。
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'),
+  );
   execFileSync(
     'powershell.exe',
     ['-NoProfile', '-Command', `Expand-Archive -Path '${archivePath}' -DestinationPath '${outDir}' -Force`],
-    { stdio: 'inherit' },
+    { stdio: 'inherit', env },
   );
   return join(outDir, 'Release'); // whisper 归档内二进制在 Release/ 下
 }
