@@ -42,6 +42,7 @@ Run **"VoiceFlow: Dictate from System Audio"** from the command palette to trans
 ## How it behaves
 
 - The insertion target is locked **when recording starts**; if by the end the original editor was closed / the cursor position became invalid / the terminal exited, the text is copied to the clipboard with a notice.
+- Use **Ctrl+Alt+L** to insert into the focused editor, terminal, or enabled Chat input. Starting microphone dictation from the status bar or command palette copies the result to the clipboard: these entry points cannot reliably identify the original focus. The system-audio command targets the current editor.
 - Terminal insertion **does not press Enter and never executes** — you confirm and press Enter yourself.
 - For recordings over 30s, a confirmation preview appears before inserting (can be disabled in settings).
 - AI cleanup is an enhancement layer: if it's unavailable or times out (8s), it falls back to local rules cleanup automatically — dictation is never blocked.
@@ -63,7 +64,7 @@ Since 0.2.0 the microphone is captured by an in-process native module (`pv_recor
 ### Other
 
 - `Ctrl+Alt+L` conflicts with the default binding of the IntelliJ IDEA Keymap extension — rebind it in Keyboard Shortcuts if needed.
-- Inserting into the Copilot Chat input box is not supported (no public VS Code API).
+- Chat draft insertion is opt-in (`voiceflow.insert.typeIntoFocusedInput=true`) and best-effort. Start with Ctrl+Alt+L in the input box; text is also copied to the clipboard and never sent automatically. Detected editor focus drift is reverted, with the text kept in the clipboard.
 - Windows x64 only; macOS/Linux planned for v2.
 - No push-to-talk; Remote/WSL support is a verification target, with limitations documented as tested.
 - Streaming (words appearing as you speak) is not supported yet.

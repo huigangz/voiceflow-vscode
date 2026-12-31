@@ -612,7 +612,8 @@ async function dictateSystemAudio(): Promise<void> {
     await extContext.globalState.update(noticeKey, true);
   }
   const cfg = vscode.workspace.getConfiguration('voiceflow');
-  return startSegmentedSession(cfg, undefined, { systemAudio: true });
+  // 系统音频命令明确输出到当前编辑器;麦克风无焦点参数的入口只进剪贴板。
+  return startSegmentedSession(cfg, 'editor', { systemAudio: true });
 }
 
 async function startSegmentedSession(

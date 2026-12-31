@@ -41,7 +41,7 @@ export interface FocusedInputOpts {
 /**
  * 录音开始时锁定插入目标。
  * focusHint 来自 keybinding args(editorTextFocus/terminalFocus/inputFocus when 子句),
- * 命令面板等无 hint 场景回退为:有可见活动编辑器则 editor,否则 none。
+ * 命令面板/状态栏没有可靠的焦点 hint,只进剪贴板,不能把 activeTextEditor 当成焦点。
  */
 export function captureTarget(focusHint: FocusHint): InsertTarget {
   if (focusHint === 'terminal') {
@@ -51,7 +51,7 @@ export function captureTarget(focusHint: FocusHint): InsertTarget {
   }
   if (focusHint === 'input') return { kind: 'focused-input' }; // when-clause 时刻 = 真实时焦点
   const editor = vscode.window.activeTextEditor;
-  if ((focusHint === 'editor' || focusHint === undefined) && editor) {
+  if (focusHint === 'editor' && editor) {
     return {
       kind: 'editor',
       uri: editor.document.uri.toString(),
@@ -106,16 +106,46 @@ async function insertToFocusedInput(
 ): Promise<InsertOutcome> {
   if (!opts || decideFocusedInputAction(opts) === 'clipboard') return 'clipboard-no-target';
   let driftedIntoEditor = false;
+  let changedDocument: vscode.TextDocument | undefined;
+  let changeCount = 0;
+  // VS Code 的 type 可能将中文逐字派发;按文档累计,不能只匹配单次 contentChange。
+  const typedByDocument = new Map<vscode.TextDocument, string>();
   const watch = vscode.workspace.onDidChangeTextDocument((e) => {
     if (!isRealEditorDocScheme(e.document.uri.scheme)) return;
-    if (e.contentChanges.some((c) => changeMatchesTypedText(c.text, text))) driftedIntoEditor = true;
+    let accumulated = typedByDocument.get(e.document) ?? '';
+    for (const change of e.contentChanges) {
+      accumulated += change.text;
+      if (changeMatchesTypedText(change.text, text) || changeMatchesTypedText(accumulated, text)) {
+        driftedIntoEditor = true;
+        changedDocument = e.document;
+      }
+    }
+    typedByDocument.set(e.document, accumulated);
+    changeCount++;
   });
   try {
+    const editor = vscode.window.activeTextEditor;
+    if (editor && isRealEditorDocScheme(editor.document.uri.scheme)) {
+      // 空插入建立 undo 边界;空 edit 回调会被 VS Code 短路,不能隔离此前的用户输入。
+      const isolated = await editor.edit((edit) => edit.insert(editor.selection.active, ''), {
+        undoStopBefore: true, undoStopAfter: true,
+      });
+      if (!isolated) return 'clipboard-no-target';
+    }
+    const beforeText = editor?.document.getText();
     await vscode.commands.executeCommand('type', { text });
     await new Promise((r) => setTimeout(r, 0)); // 让文档变更事件派发完一拍
     if (driftedIntoEditor) {
-      await vscode.commands.executeCommand('undo'); // 撤销刚落进焦点编辑器的那次插入
-      return 'clipboard-focus-drifted';
+      // 换行可能拆成多个 undo 组。只在已隔离的原编辑器上回退,到输入前文本即停。
+      const maxUndos = changeCount;
+      for (let n = 0; n < maxUndos; n++) {
+        if (!editor || changedDocument !== editor.document || vscode.window.activeTextEditor !== editor) break;
+        const currentText = editor.document.getText();
+        await vscode.commands.executeCommand('undo');
+        if (editor.document.getText() === beforeText) return 'clipboard-focus-drifted';
+        if (editor.document.getText() === currentText) break;
+      }
+      return 'clipboard-no-target';
     }
     return 'focused-input-attempted';
   } catch {
